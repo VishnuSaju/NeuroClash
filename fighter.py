@@ -1,8 +1,7 @@
-"""Debug fighter. x, y = position on the map; z = height of the feet in floors.
+"""A fighter's physics body (no health, no drawing). x, y = position on the map; z = height of the feet in floors.
 Walking changes x and y (move). Gravity and jumping change z (update)."""
 import math
 
-import damage
 import level
 
 SPEED = 4.0         # tiles per second
@@ -56,12 +55,9 @@ def ground_at(x, y, z):
 class Fighter:
     def __init__(self, x, y):
         self.start = (x, y)
-        self.health = damage.Health()
         self.reset()
 
     def reset(self):
-        self.health.points = self.health.maximum
-        self.last_fall, self.last_damage = 0.0, 0
         self._place(*self.start, level.height_at(*self.start))
 
     def _place(self, x, y, z):
@@ -83,6 +79,16 @@ class Fighter:
         self._try(self.x + dx * step, self.y)
         self._try(self.x, self.y + dy * step)
 
+    def step(self, ux, uy, dt):
+        """Walk along a direction that is already unit length or shorter."""
+        if ux or uy:
+            self._try(self.x + ux * SPEED * dt, self.y + uy * SPEED * dt)
+
+    def nudge(self, dx, dy):
+        """Be pushed; walls and edges still apply."""
+        self._try(self.x + dx, self.y)
+        self._try(self.x, self.y + dy)
+
     def _try(self, x, y):
         if blocked(x, y, self.z):
             return
@@ -103,7 +109,8 @@ class Fighter:
             self.peak = self.z
 
     def update(self, dt):
-        """Apply gravity, then check for ceilings, landing and lava."""
+        """Apply gravity. Returns None, ("fall", floors) on landing or
+        ("lava", floors). It never changes health itself."""
         if self.grounded:
             corners_ok = all(abs(terrain(cx, cy) - self.z) <= MAX_STEP
                              for cx, cy in footprint(self.x, self.y))
@@ -125,22 +132,14 @@ class Fighter:
 
         if self.vz <= 0 and self.z <= ground:
             if ground <= level.BASE_Z:
-                self._hit_lava()
-            else:
-                self._land(ground)
+                return self._hit_lava()
+            return self._land(ground)
 
     def _land(self, ground):
         self.z, self.vz, self.grounded = ground, 0.0, True
-        self.last_fall = self.peak - ground
-        self._hurt(damage.fall_damage(self.last_fall))
+        return "fall", self.peak - ground
 
     def _hit_lava(self):
-        self.last_fall = self.peak - level.BASE_Z
+        distance = self.peak - level.BASE_Z
         self._place(*self.safe)
-        self._hurt(damage.LAVA_DAMAGE)
-
-    def _hurt(self, amount):
-        self.last_damage = amount
-        self.health.take(amount)
-        if self.health.points == 0:
-            self.reset()
+        return "lava", distance

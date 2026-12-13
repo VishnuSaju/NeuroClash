@@ -2,8 +2,8 @@
 import pygame
 
 import level
-from fighter import RADIUS, footprint, ground_at
-from projection import Projection
+from fighter import BODY, RADIUS, footprint, ground_at
+from projection import FLOOR, Projection
 
 TOP = {-1: (66, 60, 80), 0: (94, 86, 112), 1: (128, 116, 148)}  # higher = lighter
 STAIR_TOP = (150, 136, 166)
@@ -13,7 +13,7 @@ WEST_FACE = (38, 31, 50)
 EDGE = (24, 18, 32)
 LAVA = (120, 35, 30)
 GRATE_GLOW = (190, 70, 45)
-DEBUG_COLOR = (80, 220, 230)
+COLORS = {"MASTER": (230, 180, 70), "WARRIOR": (80, 220, 230)}
 STEPS_PER_TILE = 3
 
 
@@ -32,7 +32,6 @@ class Arena:
         # within a tile: lowest first, then farthest first
         for group in self.props.values():
             group.sort(key=lambda b: (b[4], Projection.depth(b[0], b[1])))
-        self.master = level.find("M")
         self.font = pygame.font.Font(None, 22)
 
     def _face(self, screen, color, points):
@@ -98,11 +97,12 @@ class Arena:
         w = self.projection.scale * .7 / (1 + max(0, height) * .5)
         pygame.draw.ellipse(screen, EDGE, (sx - w / 2, sy - w * .22, w, w * .44))
 
-    def _marker(self, screen, x, y, z, label, color=(230, 180, 70)):
+    def _marker(self, screen, x, y, z, label, color):
         """Placeholder fighter. (x, y, z) is where its feet are."""
         sx, sy = self.projection.project(x, y, z)
         s = self.projection.scale
-        body = pygame.Rect(sx - s * .2, sy - s * .9, s * .4, s * .9)
+        tall = BODY * FLOOR * s  # drawn as tall as the collision body
+        body = pygame.Rect(sx - s * .2, sy - tall, s * .4, tall)
         pygame.draw.rect(screen, color, body, border_radius=6)
         text = self.font.render(label, True, (255, 235, 190))
         screen.blit(text, text.get_rect(midbottom=(sx, body.top - 3)))
@@ -111,11 +111,11 @@ class Arena:
         x0, y0, x1, y1, bottom, top = prop
         self._box(screen, x0, y0, x1, y1, top, WALL_TOP, bottom)
 
-    def _fighter(self, screen, fighter, tiles):
+    def _fighter(self, screen, name, fighter, tiles):
         x, y, z = fighter.x, fighter.y, fighter.z
         ground = ground_at(x, y, z)
         self._shadow(screen, x, y, ground, z - ground)
-        self._marker(screen, x, y, z, "DEBUG", DEBUG_COLOR)
+        self._marker(screen, x, y, z, name, COLORS[name])
         # redraw structures that are in front (south or west) and not below us
         for tile in tiles:
             for prop in self.props.get(tile, []):
@@ -123,20 +123,27 @@ class Arena:
                 if top > z and (y0 >= y + RADIUS or x1 <= x - RADIUS):
                     self._prop(screen, prop)
 
-    def draw(self, screen, fighter=None):
+    def draw(self, screen, bodies):
+        """bodies: {name: physics body}. Farther fighters are drawn first."""
         screen.fill(LAVA, self.viewport.inflate(40, 40))
-        under, anchor, last = set(), None, False
-        if fighter:
-            # draw the fighter right after the LAST tile its feet touch
+        behind, front, at_tile = [], [], {}
+        order = sorted(bodies.items(), key=lambda item: (
+            Projection.depth(item[1].x, item[1].y), item[1].z))
+        for name, body in order:
+            # draw each fighter right after the LAST tile its feet touch
             under = {(int(x // 1), int(y // 1))
-                     for x, y in footprint(fighter.x, fighter.y)}
+                     for x, y in footprint(body.x, body.y)}
+            entry = (name, body, under)
             inside = [t for t in under if t in self.tiles]
             if inside:
                 anchor = max(inside, key=self.tiles.index)
-            elif fighter.y < 0 or fighter.x >= level.COLS:
-                self._fighter(screen, fighter, under)  # behind the arena
+                at_tile.setdefault(anchor, []).append(entry)
+            elif body.y < 0 or body.x >= level.COLS:
+                behind.append(entry)
             else:
-                last = True                            # in front of it
+                front.append(entry)
+        for entry in behind:
+            self._fighter(screen, *entry)
         for col, row in self.tiles:
             tile = level.MAP[row][col]
             if tile in level.STAIRS:
@@ -151,12 +158,7 @@ class Arena:
             # structures standing on this tile
             for prop in self.props.get((col, row), []):
                 self._prop(screen, prop)
-            if tile == "M":
-                x, y = self.master
-                z = level.height_at(x, y)
-                self._shadow(screen, x, y, z, 0)
-                self._marker(screen, x, y, z, "MASTER")
-            if (col, row) == anchor:
-                self._fighter(screen, fighter, under)
-        if last:
-            self._fighter(screen, fighter, under)
+            for entry in at_tile.get((col, row), []):
+                self._fighter(screen, *entry)
+        for entry in front:
+            self._fighter(screen, *entry)

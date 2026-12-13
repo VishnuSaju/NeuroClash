@@ -1,19 +1,21 @@
+"""The world: what is where, and how high. No drawing happens here."""
+
 # One character = one tile. Top row is the BACK of the arena.
 # 0 courtyard   1 terrace   M MASTER   L lower section   . open lava
 # A terrace stairs (rise eastward)     B lower stairs (fall southward)
 MAP = [
-    "000000000001111111",              # row 0
+    "000000000001111111",  # row 0
     "000000000001111M11",
     "000000000001111111",
-    "000000000AA1111111",               # rows 3-5: terrace stairs
+    "000000000AA1111111",  # rows 3-5: terrace stairs
     "000000000AA1111111",
     "000000000AA1111111",
     "000000000001111111",
-    "000000000000000000",               # row 7
+    "000000000000000000",  # row 7
     "000000000000000000",
     "00000000000000000.",
     "00000000000000000.",
-    "LLLLLLLLLBBB00000.",               # rows 11-12: lower stairs
+    "LLLLLLLLLBBB00000.",  # rows 11-12: lower stairs
     "LLLLLLLLLBBBLLLLL.",
     "LLLLLLLLLLLLLLLL..",
 ]
@@ -50,6 +52,7 @@ def _wall(col, row, side, floor, height=0.5, thick=0.35):
 def _pillar(col, row, floor, height=1.6, inset=0.18):
     PROPS.append((col + inset, row + inset, col + 1 - inset,
                   row + 1 - inset, floor, floor + height))
+
 
 for c in range(11):
     if c not in (2, 3, 4):          # gap for the arch
